@@ -158,11 +158,26 @@ def main() -> int:
                {"agent_id": "fraudtrace:detector", "title": "FraudTrace INC-002 detection", **dp})
     det_conv = find_id(det, ("conversation_id", "id")) if det else None
     print(f"[detector conversation] {det_conv}")
-    hits = call("detector context_search INC-002", "context_search",
-                {"query": cases["INC-002"], "conversation_id": det_conv, "limit": 10, **dp})
+    # Detector retrieval, three routes (v1 live run: plain context_search did
+    # NOT surface the just-promoted memory; memory_search is cross-agent by
+    # design and force_source="memory" targets the memory store directly).
+    attempts = [
+        ("detector memory_search INC-002", "memory_search",
+         {"query": cases["INC-002"], "conversation_id": det_conv, "limit": 10, **dp}),
+        ("detector context_search force=memory", "context_search",
+         {"query": cases["INC-002"], "conversation_id": det_conv, "limit": 10,
+          "force_source": "memory", **dp}),
+        ("detector context_search auto (retry)", "context_search",
+         {"query": cases["INC-002"], "conversation_id": det_conv, "limit": 10, **dp}),
+    ]
     signals2 = extract_signals(cases["INC-002"])
-    hits_text = json.dumps(hits) if hits else ""
-    linked = "INC-001" in hits_text or signals1["wallets"][0] in hits_text
+    linked = False
+    for label, tool, args in attempts:
+        res = call(label, tool, args)
+        text = json.dumps(res) if res else ""
+        hit = "INC-001" in text or signals1["wallets"][0] in text
+        print(f"[route] {label}: linked={hit}")
+        linked = linked or hit
     print(f"\n[verdict] INC-002 linked to INC-001 via LIVE Meko search: {linked}")
     print(f"[signals INC-002] {json.dumps(signals2)}")
     print(f"[overlap with INC-001] {json.dumps(signal_overlap(signals2, signals1))}")
