@@ -96,12 +96,26 @@ def main() -> int:
         rid[0] += 1
         return step(rid[0], label, tool, args, key)
 
-    # 0. Datapack: search first, create if needed.
-    search = call("find datapack", "datapack_search", {"query": "fraudtrace"})
+    # 0. Bootstrap conversation FIRST: verified live 2026-12-03, the datapack
+    # tools reject calls without a conversation_id, so the order is
+    # conversation -> datapack, not the other way round.
+    boot = call("bootstrap conversation", "conversation_create",
+                {"agent_id": "fraudtrace:bootstrap", "title": "FraudTrace bootstrap"})
+    boot_conv = find_id(boot, ("conversation_id", "id")) if boot else None
+    print(f"[bootstrap conversation] {boot_conv}")
+    if not boot_conv:
+        print("Bootstrap conversation failed - if the error is datapack_id_required,")
+        print("the account default datapack UUID must come from the Meko Cloud UI.")
+        return 1
+
+    # 0b. Datapack: search first, create if needed (now with conversation_id).
+    search = call("find datapack", "datapack_search",
+                  {"query": "fraudtrace", "conversation_id": boot_conv})
     datapack_id = find_id(search) if search else None
     if not datapack_id:
         for name in ("fraudtrace-yan-listy", "fraudtrace"):
-            created = call(f"create datapack {name}", "datapack_create", {"name": name})
+            created = call(f"create datapack {name}", "datapack_create",
+                           {"name": name, "conversation_id": boot_conv})
             datapack_id = find_id(created) if created else None
             if datapack_id:
                 break
