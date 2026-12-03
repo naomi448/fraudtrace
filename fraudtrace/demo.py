@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from fraudtrace.agents import DetectorAgent, ExplainerAgent, PromotionGate, TriageAgent
-from fraudtrace.meko_client import get_client
+from fraudtrace.meko_client import LocalMekoClient
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
@@ -29,7 +29,10 @@ def main() -> int:
     store = os.path.join(ROOT, "meko_local.json")
     if os.path.exists(store):
         os.remove(store)
-    meko = get_client(store)
+    # The 3-act demo ALWAYS runs the local client (documented behaviour);
+    # the live Meko Cloud story is fraudtrace.live_demo. Forcing local here
+    # also means a stray MEKO_API_KEY in the environment cannot hijack it.
+    meko = LocalMekoClient(store)
     print(f"[backend] {meko.backend}")
     print(f"[datapack] {meko.datapack_list()}")
 
