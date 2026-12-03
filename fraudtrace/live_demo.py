@@ -178,7 +178,27 @@ def main() -> int:
         hit = "INC-001" in text or signals1["wallets"][0] in text
         print(f"[route] {label}: linked={hit}")
         linked = linked or hit
-    print(f"\n[verdict] INC-002 linked to INC-001 via LIVE Meko search: {linked}")
+
+    # The VERIFIED shared channel (probe 2026-12-03): promoted memories are
+    # readable datapack-wide by any fresh conversation via
+    # memory_get_all(promoted=true), while semantic search over memory_add
+    # content returned no hits in any configuration. The Detector therefore
+    # consumes the governed shared store directly and links by signal overlap.
+    shared = call("detector reads SHARED promoted memories", "memory_get_all",
+                  {"conversation_id": det_conv, "promoted": True, **dp})
+    entries = []
+    if isinstance(shared, dict):
+        entries = shared.get("promoted_memories", []) or []
+    print(f"[shared entries] {len(entries)}")
+    shared_overlap = {}
+    for e in entries:
+        data_text = e.get("data", "") if isinstance(e, dict) else ""
+        if "INC-001" in data_text:
+            shared_overlap = signal_overlap(signals2, extract_signals(data_text))
+            if shared_overlap.get("wallets") or shared_overlap.get("domains") or shared_overlap.get("ips"):
+                linked = True
+    print(f"[shared overlap] {json.dumps(shared_overlap)}")
+    print(f"\n[verdict] INC-002 linked to INC-001 via LIVE Meko shared memory: {linked}")
     print(f"[signals INC-002] {json.dumps(signals2)}")
     print(f"[overlap with INC-001] {json.dumps(signal_overlap(signals2, signals1))}")
 
