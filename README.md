@@ -24,7 +24,7 @@ python -m pytest tests/ -q       # 4 tests (or run them with any test runner)
 
 Open `report.html` for the audit view of the run.
 
-## Using live Meko Cloud (optional, free tier)
+## Using live Meko Cloud (free tier)
 
 1. Create a Meko Cloud account at https://cloud.mekodata.ai and create an
    API key in **Settings → API Keys**.
@@ -32,15 +32,42 @@ Open `report.html` for the audit view of the run.
 
 ```bash
 export MEKO_API_KEY="mko_tkn_..."   # never commit this
-python -m fraudtrace.demo
+python -m fraudtrace.live_check   # discover the server's real MCP tools
+python -m fraudtrace.live_demo    # the full FraudTrace flow, live
 ```
 
-With a key present, `fraudtrace.meko_client.get_client()` returns the live
-MCP client for `https://mcp.mekodata.ai/mcp`. Without one, it returns a
-local client implementing the **same interface and semantics** (datapack,
-private/shared scopes, relevance-scored `context_search`, traces) so the
-demo and tests are reproducible offline. Every run prints which backend it
-used — nothing is hidden.
+`fraudtrace.demo` always runs the local client, which implements the
+**same interface and semantics** (datapack, private/shared scopes,
+`context_search`, traces) so the demo and tests are reproducible offline.
+`fraudtrace.live_demo` runs the identical story against the real Meko MCP
+server at `https://mcp.mekodata.ai/mcp` and writes `live_trace.json`.
+Every run prints which backend it used — nothing is hidden.
+
+## Live run — verified on Meko Cloud, 2026-12-03
+
+The full flow ran end-to-end against the production Meko MCP server
+(tool schemas read from the server's own `tools/list`):
+
+- `conversation_create` → `datapack_create` (datapack
+  `55032298-cc00-46ee-ac67-828e7a37927b`) → Triage `memory_add` (INC-001,
+  private) → `memory_promote` → a **fresh** Detector conversation reads the
+  shared store and links INC-002 to INC-001:
+  **overlap = drainer wallet `0x1234…5678`, tactic "seed phrase theft",
+  domain stem "verify" — verdict: linked = True.**
+
+Two platform behaviours were measured, not assumed:
+
+1. **Order matters.** The datapack tools reject calls without a
+   `conversation_id`, so a conversation must be created before datapack
+   operations (the reverse of the schema defaults' suggestion).
+2. **Promotion is the sharing mechanism.** Promoted memories are readable
+   datapack-wide by any fresh conversation
+   (`memory_get_all(promoted=true)`), which is the channel the live
+   Detector uses. Semantic `memory_search` / `context_search` over
+   `memory_add` content returned no hits in any tested configuration
+   (agent-scoped, cross-agent, short/exact queries) minutes after writing,
+   so the live demo does not rely on them; the local client keeps the
+   search-first interface for the offline story.
 
 ## How Meko is used (judging: Use of Meko)
 
@@ -69,6 +96,9 @@ used — nothing is hidden.
 fraudtrace/meko_client.py  MCP client + local Meko-semantics client
 fraudtrace/agents.py       Triage, PromotionGate, Detector, Explainer
 fraudtrace/demo.py         3-act demo -> report.html, trace.json
+fraudtrace/live_check.py   live MCP discovery (tools/list + datapack_list)
+fraudtrace/live_demo.py    the same story against live Meko Cloud
+fraudtrace/probe_search.py which live retrieval routes actually work
 data/cases.json            demo incidents (synthetic, .example domains)
 tests/test_fraudtrace.py   gate, recall, control, evidence tests
 ```
